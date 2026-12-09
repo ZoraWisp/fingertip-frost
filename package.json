@@ -1,0 +1,10 @@
+{
+  "name": "wave-snow",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "挥手吹雪 · 摄像头互动网页：挥动手掌扇动鹅毛大雪",
+  "scripts": {
+    "start": "node server.mjs"
+  }
+}

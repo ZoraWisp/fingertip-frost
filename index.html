@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="description" content="指尖冰雪 · 冻结 —— 挥动手掌，牵引一团发光的冰雪">
+  <title>指尖冰雪 · 冻结</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='0.9em' font-size='90'%3E%E2%9D%84%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div id="stage">
+    <canvas id="frost"></canvas>
+
+    <div id="grade"></div>
+
+    <header id="hud">
+      <div id="title">指尖冰雪<span>冻 结 · 六瓣冰花跟手飞舞</span></div>
+      <div id="controls">
+        <button id="btnMusic" class="ghost" title="音乐开关">♪ 音乐</button>
+        <button id="btnCamera" class="ghost hidden">开启摄像头</button>
+        <button id="btnPreview" class="ghost hidden">手势预览</button>
+      </div>
+    </header>
+
+    <div id="status" class="pill">正在加载…</div>
+
+    <div id="previewWrap" class="hidden">
+      <canvas id="preview" width="320" height="240"></canvas>
+    </div>
+
+    <video id="cam" playsinline muted class="hidden"></video>
+
+    <div id="startOverlay">
+      <div id="startCard">
+        <div id="startArt">❄</div>
+        <h1 id="startTitle">指尖冰雪 · 冻结</h1>
+        <p id="startSub">一团发光的六瓣冰花，将悬浮在你的指尖，随手掌飞舞</p>
+        <ul id="startTips">
+          <li><b>跟手飞舞</b>——移动手掌，冰花追随盘旋</li>
+          <li><b>握拳 / 捏指</b>——冰花炸成碎雪，再缓缓重聚</li>
+          <li><b>没有手？</b>手指触摸屏幕也能牵引；双指点按炸开</li>
+        </ul>
+        <button id="btnStart">开 启 冰 雪</button>
+        <p id="startNote">需要摄像头授权识别手势（画面仅在本机识别，不上传）；<br>手机在微信内打开需 HTTPS 环境 · 背景音乐为 AI 生成冬日钢琴曲</p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // 轻量错误探针：把加载/运行错误直接显示到状态栏，便于诊断
+    window.addEventListener('error', (e) => {
+      const s = document.getElementById('status');
+      if (s && e && (e.message || e.filename)) {
+        s.textContent = '脚本错误: ' + (e.message || '') + ' @ ' + (e.filename || '').split('/').pop() + ':' + (e.lineno || '');
+      }
+    }, true);
+    window.addEventListener('unhandledrejection', (e) => {
+      const s = document.getElementById('status');
+      if (s) s.textContent = '异步错误: ' + ((e.reason && (e.reason.message || String(e.reason))) || 'unknown');
+    });
+  </script>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
