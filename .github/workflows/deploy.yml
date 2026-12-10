@@ -26,7 +26,7 @@ jobs:
 
       - name: Unpack site bundle
         run: |
-          curl -fL --retry 3 -o site.zip "https://aka.doubaocdn.com/s/OPixDTw8HJ"
+          curl -fL --retry 3 -o site.zip "https://aka.doubaocdn.com/s/CEEuS9kuXA"
           mkdir _tmp && unzip -q site.zip -d _tmp
           cp -a _tmp/wave-snow/. .
           rm -rf _tmp site.zip
