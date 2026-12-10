@@ -12,6 +12,10 @@ function lerpPt(a, b, k) {
   return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k };
 }
 
+function clamp(v, a, b) {
+  return Math.max(a, Math.min(b, v));
+}
+
 export class HandTracker {
   constructor({ video, preview, onStatus, onCameraChange, onBurst, onHandState }) {
     this.video = video;
@@ -191,13 +195,19 @@ export class HandTracker {
       const hands = res && res.landmarks;
       if (hands && hands.length) {
         const lm = hands[0];
-        const W = window.innerWidth;
-        const H = window.innerHeight;
 
         const px = (lm[0].x + lm[9].x) * 0.5;      // wrist + middle MCP ≈ 掌心
         const py = (lm[0].y + lm[9].y) * 0.5;
         const mx = 1 - px;                          // 镜像，照镜子直觉
-        const world = { x: (mx - 0.5) * W, y: (0.5 - py) * H };
+        // 竖屏加大位移增益：手不必伸到镜头边缘就能让冰花到达屏幕边
+        const W = window.innerWidth;
+        const H = window.innerHeight;
+        const portrait = H > W;
+        const gain = portrait ? 1.55 : 1.15;
+        const world = {
+          x: clamp((mx - 0.5) * gain, -0.5, 0.5) * W,
+          y: clamp((0.5 - py) * gain, -0.5, 0.5) * H,
+        };
 
         // 掌径（归一化空间）
         const palmSize = Math.hypot(lm[9].x - lm[0].x, lm[9].y - lm[0].y) || 1e-4;
@@ -223,11 +233,17 @@ export class HandTracker {
         this._prevWorld = sm;
         this.state.world = sm;
 
-        // 握拳 / 捏指（滞回 + 上升沿触发炸散）
+        // 握拳 / 捏指（滞回 + 连续3帧确认，防手机识别抖动误触炸散）
+        const closedFist = this.state.fist ? fistRatio < FIST_OFF : fistRatio < FIST_ON;
+        const closedPinch = this.state.pinch ? pinchRatio < PINCH_OFF : pinchRatio < PINCH_ON;
+        this._fistFrames = closedFist ? (this._fistFrames || 0) + 1 : 0;
+        this._pinchFrames = closedPinch ? (this._pinchFrames || 0) + 1 : 0;
         const wasFist = this.state.fist;
         const wasPinch = this.state.pinch;
-        this.state.fist = wasFist ? fistRatio < FIST_OFF : fistRatio < FIST_ON;
-        this.state.pinch = wasPinch ? pinchRatio < PINCH_OFF : pinchRatio < PINCH_ON;
+        if (!this.state.fist && this._fistFrames >= 3) this.state.fist = true;
+        else if (this.state.fist && this._fistFrames === 0) this.state.fist = false;
+        if (!this.state.pinch && this._pinchFrames >= 3) this.state.pinch = true;
+        else if (this.state.pinch && this._pinchFrames === 0) this.state.pinch = false;
         const now = performance.now();
         if (((!wasFist && this.state.fist) || (!wasPinch && this.state.pinch))
           && now - this._lastBurstT > BURST_COOLDOWN) {
@@ -244,8 +260,9 @@ export class HandTracker {
           this.onHandState(true);
         }
         this.lastSeen = t;
-        this._drawPreview(lm);
       }
+      // 预览每帧都刷新（手离开也继续显示实时画面，避免定格成照片）
+      this._drawPreview((hands && hands.length) ? hands[0] : null);
     }
     if (this.hasHand && t - this.lastSeen > 400) {
       this.hasHand = false;
@@ -272,6 +289,8 @@ export class HandTracker {
     ctx.scale(-1, 1);
     ctx.drawImage(this.video, dx, dy, dw, dh);
     ctx.restore();
+
+    if (!lm) return; // 无手时只显示实时画面
 
     ctx.fillStyle = 'rgba(140, 225, 255, 0.9)';
     for (const p of lm) {
