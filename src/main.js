@@ -88,7 +88,7 @@ async function boot() {
     await hand.start();
     setStatus('移动手掌牵引冰花 · 握拳/捏指炸成碎雪 · 也可手指触摸屏幕');
   } catch {
-    setStatus('手指触摸屏幕牵引冰花 · 双指点按炸散');
+    /* 详细错误提示已由 HandTracker 写入状态栏，保留不覆盖 */
   }
 }
 boot();

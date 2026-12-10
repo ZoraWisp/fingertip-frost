@@ -41,15 +41,30 @@ export class HandTracker {
     this._handSeenEver = false;
   }
 
+  async _getUserMediaSafe() {
+    // 多级降级：高配约束 → 简配 → 默认，兼容更多手机/微信内核
+    const tries = [
+      { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } },
+      { facingMode: 'user' },
+      true,
+    ];
+    let lastErr;
+    for (const t of tries) {
+      try {
+        return await navigator.mediaDevices.getUserMedia({ video: t, audio: false });
+      } catch (e) {
+        lastErr = e;
+      }
+    }
+    throw lastErr;
+  }
+
   async start() {
     if (this.enabled || this.loading) return;
     this.loading = true;
     try {
       this.onStatus('正在开启摄像头…');
-      this.stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } },
-        audio: false,
-      });
+      this.stream = await this._getUserMediaSafe();
       this.video.srcObject = this.stream;
       await this.video.play();
       if (!this.landmarker) await this._initModel();
@@ -60,11 +75,17 @@ export class HandTracker {
       console.error('[camera/model]', e);
       const denied = e && (e.name === 'NotAllowedError' || e.name === 'SecurityError');
       const insecure = !window.isSecureContext;
-      this.onStatus(insecure
-        ? '摄像头不可用：需 HTTPS 或 localhost——请用 Chrome 等系统浏览器打开本页；当前可用手指触摸牵引冰花'
-        : denied
-          ? '摄像头权限被拒绝——可在地址栏左侧权限设置中恢复；当前可用手指触摸牵引冰花'
-          : '摄像头不可用——请用 Chrome 等系统浏览器打开本页重试；当前可用手指触摸牵引冰花');
+      const noApi = !(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+      const wechat = /MicroMessenger/i.test(navigator.userAgent);
+      this.onStatus(noApi
+        ? '当前浏览器不支持摄像头（微信内置浏览器常见）——请点右上角「…」选「在浏览器中打开」；手指触摸也能牵引冰花'
+        : insecure
+          ? '摄像头需 HTTPS 环境——请用完整 https 链接打开；手指触摸也能牵引冰花'
+          : denied
+            ? (wechat
+                ? '微信内未能授权摄像头——点右上角「开启摄像头」重试，或点「…」选「在浏览器中打开」'
+                : '摄像头权限被拒绝——点右上角「开启摄像头」重试；手指触摸也能牵引冰花')
+            : '摄像头启动失败——点右上角「开启摄像头」重试；手指触摸也能牵引冰花');
       this._cleanup();
       throw e;
     } finally {
@@ -73,25 +94,63 @@ export class HandTracker {
   }
 
   async _initModel() {
-    this.onStatus('正在加载手部识别模型…');
-    const fileset = await FilesetResolver.forVisionTasks('./libs/mediapipe/wasm');
-    const opts = (delegate) => ({
-      baseOptions: {
-        modelAssetPath: './libs/mediapipe/models/hand_landmarker.task',
-        delegate,
+    this.onStatus('正在加载手部识别模型（首次约20MB，等待时可先用手指触摸玩）…');
+    // 双线路：国内 CDN（快）→ 本站 GitHub Pages（备用）
+    const CDN_BASE = 'https://aka.doubaocdn.com/s';
+    const lines = [
+      {
+        tag: '国内加速',
+        fileset: {
+          wasmLoaderPath: `${CDN_BASE}/vaC7QFWOoz`,
+          wasmBinaryPath: `${CDN_BASE}/Yju8CUDUPQ`,
+        },
+        model: `${CDN_BASE}/nmXRU4X2VN`,
       },
-      runningMode: 'VIDEO',
-      numHands: 1,
-      minHandDetectionConfidence: 0.5,
-      minHandPresenceConfidence: 0.5,
-      minTrackingConfidence: 0.5,
-    });
-    try {
-      this.landmarker = await HandLandmarker.createFromOptions(fileset, opts('GPU'));
-    } catch (e) {
-      console.warn('[mediapipe] GPU delegate 不可用，回退 CPU：', e);
-      this.landmarker = await HandLandmarker.createFromOptions(fileset, opts('CPU'));
+      {
+        tag: '本站',
+        fileset: null, // 用 FilesetResolver 走本站相对路径
+        model: './libs/mediapipe/models/hand_landmarker.task',
+      },
+    ];
+    const withTimeout = (p, ms, msg) => Promise.race([
+      p,
+      new Promise((_, rej) => setTimeout(() => rej(new Error(msg)), ms)),
+    ]);
+    let lastErr;
+    for (const line of lines) {
+      try {
+        let fileset = line.fileset;
+        if (!fileset) {
+          fileset = await withTimeout(
+            FilesetResolver.forVisionTasks('./libs/mediapipe/wasm'),
+            45000, 'wasm 加载超时');
+        }
+        const opts = (delegate) => ({
+          baseOptions: { modelAssetPath: line.model, delegate },
+          runningMode: 'VIDEO',
+          numHands: 1,
+          minHandDetectionConfidence: 0.5,
+          minHandPresenceConfidence: 0.5,
+          minTrackingConfidence: 0.5,
+        });
+        try {
+          this.landmarker = await withTimeout(
+            HandLandmarker.createFromOptions(fileset, opts('GPU')),
+            90000, '模型加载超时');
+        } catch (e) {
+          console.warn('[mediapipe] GPU 不可用，回退 CPU：', e);
+          this.landmarker = await withTimeout(
+            HandLandmarker.createFromOptions(fileset, opts('CPU')),
+            90000, '模型加载超时');
+        }
+        return;
+      } catch (e) {
+        lastErr = e;
+        console.warn('[model] 线路失败:', line.tag, e);
+        this.onStatus('模型加载较慢，正在切换备用线路…');
+      }
     }
+    throw lastErr;
   }
 
   stop() {
