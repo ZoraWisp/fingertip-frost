@@ -40,20 +40,34 @@ const music = $('bgm-audio') || (() => {
   document.body.appendChild(a);
   return a;
 })();
-let musicOn = true;
+let userPaused = false; // 用户主动暂停后才停止自动续播
+function syncMusicUI() {
+  const playing = !music.paused;
+  el.btnMusic.classList.toggle('on', playing);
+  el.btnMusic.textContent = playing ? '♪ 音乐' : '♪ 播放音乐';
+}
+music.addEventListener('play', syncMusicUI);
+music.addEventListener('pause', syncMusicUI);
 el.btnMusic.addEventListener('click', () => {
-  musicOn = !musicOn;
-  if (musicOn) {
-    if (started) music.play().catch(() => {});
+  if (music.paused) {
+    userPaused = false;
+    // 防重叠：只保留本页 BGM
+    document.querySelectorAll('audio, video').forEach((m) => {
+      if (m !== music && !m.paused) m.pause();
+    });
+    music.play().catch(() => {});
   } else {
-    music.pause();  // 真暂停，不留静音后台音轨
+    userPaused = true;
+    music.pause();
   }
-  el.btnMusic.classList.toggle('on', musicOn);
-  el.btnMusic.textContent = musicOn ? '♪ 音乐' : '♪ 已暂停';
 });
+syncMusicUI();
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) music.pause();
-  else if (musicOn && started) music.play().catch(() => {});
+  if (document.hidden) {
+    music.pause();
+  } else if (!userPaused) {
+    music.play().catch(() => {});
+  }
 });
 window.addEventListener('pagehide', () => music.pause());
 
@@ -82,7 +96,6 @@ async function boot() {
   if (started) return;
   started = true;
   el.btnCamera.classList.remove('hidden');
-  el.btnMusic.classList.add('on');
   setStatus('画面加载中…');
   try {
     await hand.start();
@@ -93,17 +106,12 @@ async function boot() {
 }
 boot();
 
-// 浏览器要求：音乐必须在用户第一次触碰后才能播放
-let musicUnlocked = false;
+// 浏览器要求：音乐必须在用户第一次触碰后才能播放（每次触碰都尝试，直到成功）
 function unlockMusic() {
-  if (musicUnlocked || !musicOn) return;
-  musicUnlocked = true;
-  document.querySelectorAll('audio, video').forEach((m) => {
-    if (m !== music && !m.paused) m.pause();
-  });
-  music.play().catch(() => { musicUnlocked = false; });
+  if (userPaused || !music.paused) return;
+  music.play().catch(() => {});
 }
-window.addEventListener('pointerdown', unlockMusic, { once: false, passive: true });
+window.addEventListener('pointerdown', unlockMusic, { passive: true });
 
 el.btnCamera.addEventListener('click', async () => {
   if (hand.loading) return;
@@ -146,6 +154,8 @@ window.addEventListener('pointercancel', (e) => pointers.delete(e.pointerId), { 
 
 // ---------- 主循环 ----------
 let lastT = performance.now();
+let lastHandTarget = null;
+let lastHandT = 0;
 let frames = 0;
 let accum = 0;
 let qualityStep = 0;
@@ -162,6 +172,12 @@ function loop(t) {
   if (hand.hasHand) {
     target = hand.state.world;
     speed = hand.state.speed;
+    lastHandTarget = target;
+    lastHandT = t;
+  } else if (lastHandTarget && t - lastHandT < 2500) {
+    // 边缘识别短暂丢失：保持最后位置，避免冰花弹回中心
+    target = lastHandTarget;
+    speed = 0;
   } else if (touch.active && performance.now() - touch.lastMove < 1600) {
     target = { x: touch.x, y: touch.y };
     speed = 300;
