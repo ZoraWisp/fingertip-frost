@@ -12,8 +12,6 @@ const el = {
   previewWrap: $('previewWrap'),
   preview: $('preview'),
   cam: $('cam'),
-  startOverlay: $('startOverlay'),
-  btnStart: $('btnStart'),
 };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -78,37 +76,34 @@ const hand = new HandTracker({
   },
 });
 
-// ---------- 启动流程 ----------
+// ---------- 启动流程：打开即进入画面 ----------
 let started = false;
-let starting = false;
-el.btnStart.addEventListener('click', async () => {
-  if (starting || started) return;
-  starting = true;
-  el.btnStart.disabled = true;
-  el.btnStart.textContent = '准 备 中 …';
-  let camOk = false;
-  try {
-    await hand.start();
-    camOk = true;
-  } catch {
-    /* 状态文案已由 HandTracker 设置 */
-  }
-  try {
-    // 防重叠：只保留本页 BGM，停掉其它音轨
-    document.querySelectorAll('audio, video').forEach((m) => {
-      if (m !== music && !m.paused) m.pause();
-    });
-    await music.play();
-  } catch { /* 自动播放被拦截时由用户手动开启 */ }
-  el.startOverlay.classList.add('off');
+async function boot() {
+  if (started) return;
   started = true;
   el.btnCamera.classList.remove('hidden');
   el.btnMusic.classList.add('on');
-  setStatus(camOk
-    ? '移动手掌牵引冰花 · 握拳/捏指炸成碎雪 · 也可手指触摸屏幕'
-    : '手指触摸屏幕牵引冰花 · 双指点按炸散');
-  starting = false;
-});
+  setStatus('画面加载中…');
+  try {
+    await hand.start();
+    setStatus('移动手掌牵引冰花 · 握拳/捏指炸成碎雪 · 也可手指触摸屏幕');
+  } catch {
+    setStatus('手指触摸屏幕牵引冰花 · 双指点按炸散');
+  }
+}
+boot();
+
+// 浏览器要求：音乐必须在用户第一次触碰后才能播放
+let musicUnlocked = false;
+function unlockMusic() {
+  if (musicUnlocked || !musicOn) return;
+  musicUnlocked = true;
+  document.querySelectorAll('audio, video').forEach((m) => {
+    if (m !== music && !m.paused) m.pause();
+  });
+  music.play().catch(() => { musicUnlocked = false; });
+}
+window.addEventListener('pointerdown', unlockMusic, { once: false, passive: true });
 
 el.btnCamera.addEventListener('click', async () => {
   if (hand.loading) return;
@@ -192,7 +187,7 @@ requestAnimationFrame(loop);
 
 setStatus('正在加载渲染…');
 setTimeout(() => {
-  if (!started) setStatus('点击「开启冰雪」开始 · 摄像头识别手势，画面仅在本机处理');
+  if (!started) setStatus('摄像头识别手势，画面仅在本机处理');
 }, 1200);
 
 // 调试句柄（不影响功能）
