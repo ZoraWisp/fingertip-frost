@@ -45,9 +45,13 @@ const music = $('bgm-audio') || (() => {
 let musicOn = true;
 el.btnMusic.addEventListener('click', () => {
   musicOn = !musicOn;
-  music.muted = !musicOn;
+  if (musicOn) {
+    if (started) music.play().catch(() => {});
+  } else {
+    music.pause();  // 真暂停，不留静音后台音轨
+  }
   el.btnMusic.classList.toggle('on', musicOn);
-  el.btnMusic.textContent = musicOn ? '♪ 音乐' : '♪ 已静音';
+  el.btnMusic.textContent = musicOn ? '♪ 音乐' : '♪ 已暂停';
 });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) music.pause();

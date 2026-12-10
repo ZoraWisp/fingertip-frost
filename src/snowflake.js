@@ -4,7 +4,7 @@ import * as THREE from '../libs/three/three.module.js';
 
 const FLAKE_N = 240;    // 冰花群：每片自带清晰六瓣轮廓
 const SPARK_N = 60;     // 群内微光点（加色闪烁）
-const AMBIENT_N = 150;  // 背景氛围飘雪（保留）
+const AMBIENT_N = 340;  // 暴雪级氛围飘雪（保留）
 
 // ---------- 工具 ----------
 function mulberry32(a) {
@@ -346,15 +346,17 @@ const float PI = 6.28318530718;
 void main() {
   float xRange = uHalfW + 4.0;
   float yRange = uHalfH + 4.0;
-  float fall = 22.0 + aSeed.w * 20.0;
+  float fall = 52.0 + aSeed.w * 48.0;   // 暴雪：急速下坠
   float y = yRange - mod(aSeed.y * 2.0 * yRange + uTime * fall, 2.0 * yRange);
+  float wind = sin(uTime * 0.7) * 6.0 + 10.0;  // 暴雪横向风
   float x = (aSeed.x * 2.0 - 1.0) * xRange
-          + sin(uTime * (0.4 + aSeed.z * 0.8) + aSeed.w * PI) * 3.4;
+          + sin(uTime * (1.6 + aSeed.z * 2.0) + aSeed.w * PI) * 2.2
+          + (yRange - y) / (2.0 * yRange) * wind;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(x, y, 2.0, 1.0);
-  float v = aSeed.z < 0.35 ? 3.0 : floor(aSeed.z * 2.2);  // 少量小冰花 + 光点
+  float v = aSeed.z < 0.16 ? 3.0 : floor(aSeed.z * 2.2);  // 暴雪以雪花为主，少量光点
   vTile = vec2(mod(v, 2.0) * 0.5, floor(v / 2.0) * 0.5);
-  vAlpha = 0.34 + aSeed.w * 0.32;
-  gl_PointSize = (v < 0.5 ? (14.0 + aSeed.w * 11.0) : (4.5 + aSeed.w * 5.0)) * uDpr;
+  vAlpha = 0.5 + aSeed.w * 0.34;
+  gl_PointSize = (v < 0.5 ? (20.0 + aSeed.w * 15.0) : (6.5 + aSeed.w * 7.0)) * uDpr;
 }
 `;
 const AMBIENT_FRAG = /* glsl */ `
